@@ -8,7 +8,7 @@
 'use strict';
 
 // ═══ 1. RÉGLAGES ET OUTILS ══════════════════════════════════════
-const VERSION = 'v10 bêta';
+const VERSION = 'v11 bêta';
 // BÊTA : pas de code, et rien ne part au client. Mettre false ici ET dans apps-script.gs au lancement.
 const BETA = true;
 const SERVEUR = 'https://script.google.com/macros/s/AKfycbxZZpTk0huPOlvI6sbHC6dkBmXEVMUugNGZkzwGVI4GsrRrkIdMW8SpbBJDGKJNukiH-A/exec';
@@ -67,7 +67,7 @@ const icone = t => brut('<svg viewBox="0 0 24 24" fill="none" stroke="currentCol
 const neuf = {
   car: () => ({ diam: '', nb: 1, ep: '', supp: '', haut: '', prots: {} }),
   sci: () => ({ nb: 1, long: '', ep: '', supp: '', haut: '', prots: {} }),
-  ouvcar: () => ({ nb: 1, larg: '', long: '', ep: '', supp: '', haut: '', prots: {}, sous: [{ diam: 200, nb: 1, ep: '' }] }),
+  ouvcar: () => ({ nb: 1, larg: '', long: '', ep: '', supp: '', haut: '', prots: {}, sous: [{ diam: 200, nb: '', ep: '' }] }),
   ouvsci: () => ({ nb: 1, larg: '', long: '', ep: '', supp: '', haut: '', prots: {}, ouvtype: '', blocs: '', coupes: [{ nb: 1, long: '', ep: '' }], sous: [] }),
   cb: () => ({ cbtype: '', nb: 1, long: '', ori: 'horizontal', prots: {} }),
   att: () => ({ heures: '', texte: '' }),
@@ -109,8 +109,24 @@ function manqueTravail(t) {
   if (!nombre(t.larg) || !nombre(t.long)) return 'Indiquez les dimensions';
   if (!nombre(t.ep)) return 'Indiquez l’épaisseur';
   if (!t.supp) return 'Plancher, voile ou poutre ?';
+  if (t.type === 'ouvsci' && !(t.coupes || []).length) return 'Ajoutez les traits de sciage';
+  if (t.type === 'ouvsci' && t.coupes.some(c => !nombre(c.long))) return 'Indiquez la longueur des traits';
+  if (t.type === 'ouvcar' && !(t.sous || []).length) return 'Ajoutez les carottages';
   if ((t.sous || []).some(c => !nombre(c.diam))) return 'Diamètre manquant';
+  if ((t.sous || []).some(c => !nombre(c.nb))) return 'Combien de carottages ?';
   return '';
+}
+// Le chef a-t-il commencé à remplir ?
+const entame = t => [t.diam, t.long, t.larg, t.heures, t.texte].some(v => String(v || '').trim());
+// Valeur possible mais très inhabituelle : souvent une erreur d'unité (cm tapés en m, m tapés en cm)
+function doute(t) {
+  const d = [], v = (x, min, max, nom, u) => { const n = nombre(x); if (n && (n < min || n > max)) d.push(nom + ' : ' + fr(n) + ' ' + u); };
+  const ouv = t.type === 'ouvcar' || t.type === 'ouvsci';
+  v(t.nb, 1, 200, 'Nombre', ''); v(t.ep, 3, 150, 'Épaisseur', 'cm'); v(t.diam, 10, 1000, 'Diamètre', 'mm'); v(t.haut, 0, 15, 'Hauteur', 'm'); v(t.heures, 0, 12, 'Attente', 'h');
+  if (ouv) { v(t.larg, 10, 1000, 'Largeur', 'cm'); v(t.long, 10, 1000, 'Longueur', 'cm'); } else v(t.long, 0, 30, 'Longueur', 'm');
+  (t.coupes || []).forEach(c => { v(c.long, 0, 30, 'Longueur d’un trait', 'm'); v(c.ep, 3, 150, 'Épaisseur', 'cm'); v(c.nb, 1, 200, 'Nombre de traits', ''); });
+  (t.sous || []).forEach(c => { v(c.diam, 10, 1000, 'Diamètre', 'mm'); v(c.ep, 3, 150, 'Épaisseur', 'cm'); v(c.nb, 1, 200, 'Nombre de carottages', ''); });
+  return d.join('\n');
 }
 
 // Travaux dans l'ordre du bâtiment, puis par zone
@@ -148,6 +164,8 @@ function manqueConstat(r, media) {
   if (!(r.addr || '').trim()) m.push(['Adresse du chantier', 1]);
   if (!(r.client || '').trim()) m.push(['Nom du client', 1]);
   if (!(r.tech || '').trim()) m.push(['Chef d’équipe', 1]);
+  if (!r.debut) m.push(['Date de début des travaux', 1]);
+  if (!r.date) m.push(['Date du constat', 1]);
   if (r.debut && r.fin && r.fin < r.debut) m.push(['Les dates sont inversées', 1]);
   if (!r.travaux.length) m.push(['Aucun travail saisi', 2]);
   if (r.reserves.has && !r.reserves.texte.trim()) m.push(['Texte des réserves', 3]);
@@ -224,6 +242,11 @@ function prendreNumero() {
   if (E.numeros.length) { const n = E.numeros.splice(i, 1)[0]; memo('numeros', E.numeros); return n; }
   // Réserve vide et pas de réseau : numéro provisoire unique, jamais de blocage
   const d = new Date(); return jourISO(d).slice(2).replace(/-/g, '') + '-' + deux(d.getHours()) + deux(d.getMinutes()) + deux(d.getSeconds());
+}
+// Le téléphone vient de recevoir de vrais numéros : le provisoire est remplacé, sauf si c'est déjà signé
+function numeroDefinitif() {
+  const r = E.R; if (!r || r.statut !== 'brouillon' || !r.numAuto || r.num !== r.numAuto || !/^\d{6}-\d{6}$/.test(r.num) || !E.numeros.length || E.M && E.M.sig) return;
+  change(x => { x.num = x.numAuto = prendreNumero(); });
 }
 function rendreNumero(r) { // brouillon abandonné : le numéro resservira
   if (r.numAuto && r.num === r.numAuto && !r.corrige && /^\d{7}$/.test(r.num) && !E.numeros.includes(r.num) && !E.liste.some(x => x.id !== r.id && x.num === r.num)) { E.numeros.unshift(r.num); memo('numeros', E.numeros); }
@@ -305,7 +328,7 @@ const entete = (titre, sous, retour) => h`<header>${retour && h`<button class="r
 
 const ETATS = { brouillon: ['En cours', 'a'], attente: ['À envoyer', 'a'], refus: ['À corriger', 'r'], envoye: ['Envoyé', 'v'] };
 function accueil() {
-  const carte = r => h`<button class="rap" data-a="${r.statut === 'brouillon' ? 'ouvrir' : 'detail'}" data-v="${r.id}"><span class="li" style="align-items:center"><b>${r.addr || 'Constat sans adresse'}</b><span class="et fixe ${ETATS[r.statut][1]}">${ETATS[r.statut][0]}</span></span><span class="s">${numComplet(r)} · ${r.client || 'client ?'} · ${dateFr(jourISO(new Date(r.maj)))}</span></button>`;
+  const carte = r => h`<button class="rap" data-a="${r.statut === 'brouillon' ? 'ouvrir' : 'detail'}" data-v="${r.id}"><span class="li" style="align-items:center"><b>${r.addr || 'Constat sans adresse'}</b><span class="et fixe ${r.nonRecu ? 'r' : ETATS[r.statut][1]}">${r.nonRecu ? 'Non reçu' : ETATS[r.statut][0]}</span></span><span class="s">${numComplet(r)} · ${r.client || 'client ?'} · ${dateFr(jourISO(new Date(r.maj)))}</span></button>`;
   const en = E.liste.filter(r => r.statut !== 'envoye'), ok = E.liste.filter(r => r.statut === 'envoye'), att = en.filter(r => r.statut === 'attente').length;
   const installee = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   return h`${entete('CHOK’BETON', E.compte && E.compte.nom ? E.compte.nom : 'Constats de chantier')}<main>
@@ -331,12 +354,15 @@ function ecranFini() {
   return h`${entete('Constat ' + numComplet(r))}<main><div class="carte" style="text-align:center;padding:30px 16px">
     <div style="font-size:54px;line-height:1.2">${env ? '✅' : ref ? '⚠️' : '⏳'}</div>
     <p style="font-size:21px;font-weight:800;margin:8px 0">${env ? 'C’est envoyé' : ref ? 'L’envoi est refusé' : E.envoiEnCours ? 'Envoi en cours…' : 'Enregistré, partira tout seul'}</p>
-    <p style="color:var(--gris)">${env && r.essai ? 'Version d’essai : reçu par ' + r.colis.responsable + ' seulement, pas par le client.' : env ? (r.colis && r.colis.cc ? 'Reçu par ' + r.colis.to + ' et ' + r.colis.responsable + '.' : 'Reçu par ' + (r.colis || {}).responsable + '.') : ref ? r.erreur : 'Le constat est en sécurité sur ce téléphone. Vous pouvez continuer à travailler.'}</p>
+    <p style="color:var(--gris)">${env && r.essai ? 'Version d’essai : envoyé à ' + r.colis.responsable + ' seulement, pas par le client.' : env ? (r.colis && r.colis.cc ? 'Envoyé à ' + r.colis.to + ' et ' + r.colis.responsable + '.' : 'Envoyé à ' + (r.colis || {}).responsable + '.') : ref ? r.erreur : 'Le constat est en sécurité sur ce téléphone. Vous pouvez continuer à travailler.'}</p>
     ${ref && h`<button class="b p large" style="margin-top:14px" data-a="detail" data-v="${r.id}">Corriger</button>`}
     ${!env && !peutEnvoyer() && h`<button class="b n large" style="margin-top:14px" data-a="code">Entrer mon code pour l’envoyer</button>`}</div>
     <button class="b p large" data-a="nouveau" style="margin-bottom:10px">+ Nouveau constat</button><button class="b large" data-a="accueil">Accueil</button></main>`;
 }
 
+// Chantiers de ce téléphone, puis ceux de l'entreprise. La liste choisie est TOUJOURS celle qui est à l'écran.
+const cleCh = c => (c.addr + '|' + c.client).toLowerCase();
+const chantiersConnus = () => E.connus = [...E.chantiers, ...E.partages.filter(p => !E.chantiers.some(c => cleCh(c) === cleCh(p)))];
 const champ = (lib, cle, o = {}) => h`<label class="c"><span>${lib}</span><input type="${o.type || 'text'}" data-c="${cle}" value="${E.R[cle]}" placeholder="${o.ph || ''}" autocomplete="off" ${brut(o.attr || '')}></label>`;
 function constat() {
   const r = E.R, nb = manqueConstat(r, E.M);
@@ -349,7 +375,7 @@ function constat() {
 function etape1() {
   const r = E.R, vide = !r.addr && !r.client;
   const autre = r.tech && E.chefs.length && !E.chefs.includes(r.tech) || E.techAutre;
-  const connus = [...E.chantiers, ...E.partages.filter(p => !E.chantiers.some(c => c.addr.toLowerCase() === p.addr.toLowerCase()))];
+  const connus = chantiersConnus();
   return h`${vide && connus.length > 0 && h`<div class="carte"><h2>Un chantier déjà connu ?</h2>
       ${connus.slice(0, 4).map((c, i) => h`<button class="rap" style="background:var(--fond)" data-a="chantier" data-v="${i}"><b>${c.addr}</b><span class="s">${c.client}${c.num ? ' · visite ' + (Math.max(1, parseInt(c.visite, 10) || 1) + 1) : ''}</span></button>`)}
       ${connus.length > 4 && h`<button class="lien" data-a="tousChantiers">Voir les ${connus.length} chantiers</button>`}</div>`}
@@ -435,7 +461,7 @@ function formulaire() {
   const supp = bloc('Dans quoi ?', h`${puces(Object.entries(SUPPORTS), t.supp, 'supp', 'gr g3')}${voile && h`<div style="margin-top:7px">${saisie('haut', t.haut, 'm', 'Hauteur du sol (optionnel)')}</div>`}`);
   const prots = cles => bloc('Protections (optionnel)', h`<div class="puces">${cles.map(k => h`<button class="pu ${t.prots[k] ? 'on' : ''}" style="font-size:15px" data-a="prot" data-v="${k}">${PROTS[k]}</button>`)}</div>`);
   const toutes = t.prots && prots(Object.keys(PROTS));
-  const sousCar = h`${(t.sous || []).map((c, i) => h`<div class="li" style="margin-bottom:7px"><div class="unite"><input type="text" inputmode="numeric" data-f="sous.${i}.nb" value="${c.nb}" aria-label="Nombre"><i>nb</i></div><div class="unite"><input type="text" inputmode="numeric" list="diams" data-f="sous.${i}.diam" value="${c.diam}" aria-label="Diamètre en mm"><i>Ø</i></div><div class="unite"><input type="text" inputmode="decimal" data-f="sous.${i}.ep" value="${c.ep}" placeholder="${t.ep}" aria-label="Épaisseur"><i>cm</i></div><button class="ic fixe" data-a="sousOter" data-k="sous" data-v="${i}" aria-label="Supprimer">✕</button></div>`)}<datalist id="diams">${DIAMS.map(d => h`<option value="${d}">`)}</datalist><button class="b fin" data-a="sousPlus" data-k="sous">+ Carottage</button>`;
+  const sousCar = h`${(t.sous || []).map((c, i) => h`<div class="li" style="margin-bottom:7px"><div class="unite"><input type="text" inputmode="numeric" data-f="sous.${i}.nb" value="${c.nb}" placeholder="?" aria-label="Nombre"><i>nb</i></div><div class="unite"><input type="text" inputmode="numeric" list="diams" data-f="sous.${i}.diam" value="${c.diam}" aria-label="Diamètre en mm"><i>Ø</i></div><div class="unite"><input type="text" inputmode="decimal" data-f="sous.${i}.ep" value="${c.ep}" placeholder="${t.ep}" aria-label="Épaisseur"><i>cm</i></div><button class="ic fixe" data-a="sousOter" data-k="sous" data-v="${i}" aria-label="Supprimer">✕</button></div>`)}<datalist id="diams">${DIAMS.map(d => h`<option value="${d}">`)}</datalist><button class="b fin" data-a="sousPlus" data-k="sous">+ Carottage</button>`;
   let c;
   if (t.type === 'car') c = h`${bloc('Diamètre (mm)', h`${puces(DIAMS, t.diam, 'diam', 'gr')}<div style="margin-top:7px">${saisie('diam', DIAMS.includes(Number(t.diam)) ? '' : t.diam, 'mm', 'Autre diamètre')}</div>`)}${bloc('Combien ?', compteur('nb', t.nb))}${ep}${supp}${toutes}`;
   else if (t.type === 'sci') c = h`${bloc('Longueur d’un trait', saisie('long', t.long, 'm', '3,50'))}${bloc('Combien de traits ?', compteur('nb', t.nb))}${ep}${supp}${toutes}`;
@@ -466,15 +492,24 @@ async function ouvrir(id, etape) {
   const r = await lire('constats', id); if (!r) return;
   E.R = r; E.M = { ...mediaNeuf(id), ...(await lire('medias', id) || {}) }; E.vue = 'constat'; E.techAutre = false; E.plus = false;
   E.etape = etape || (r.travaux.length ? 2 : 1); const d = r.travaux[r.travaux.length - 1]; E.niveau = d ? d.niveau : 'RDC'; E.zone = d ? d.zone : '';
-  E.numsAvant = r.num; afficher();
+  numeroDefinitif(); afficher();
 }
 async function creer(r, media) {
   E.R = r; E.M = media || mediaNeuf(r.id); E.vue = 'constat'; E.etape = 1; E.niveau = 'RDC'; E.zone = ''; E.techAutre = false; E.plus = false;
   E.liste.unshift(copie(r)); await sauverMaintenant(); await sauverMedia(); afficher();
 }
+// Une légende tapée juste avant de quitter l'écran est enregistrée quand même
+function finirLegende() { if (!poserPhotos.t) return Promise.resolve(); clearTimeout(poserPhotos.t); poserPhotos.t = null; return sauverMedia(); }
+// Les photos se préparent en arrière-plan : si le chef a rouvert le constat entre-temps, on complète la version enregistrée
+async function rangerPhotos(M, l) {
+  if (E.M === M) return ecrire('medias', { ...M }).catch(alerteStock);
+  const x = E.M && E.M.id === M.id ? E.M : await lire('medias', M.id); if (!x) return;
+  l.forEach(p => { const q = x.photos.find(z => z.id === p.id); if (q) q.geo = p.geo; else if (!x.pdf) x.photos.push(p); });
+  return ecrire('medias', { ...x }).catch(alerteStock);
+}
 function poserPhotos(fichiers) {
   const place = NB_PHOTOS - E.M.photos.length, M = E.M, l = [...fichiers].slice(0, place); if (!l.length) return;
-  toast('Photo en préparation…');
+  toast('Photo en préparation…'); E.photosEnCours = (E.photosEnCours || 0) + 1;
   const lieu = position(), niveau = E.niveau;
   Promise.all(l.map(f => new Promise(ok => {
     const u = URL.createObjectURL(f), im = new Image();
@@ -485,10 +520,10 @@ function poserPhotos(fichiers) {
     };
     im.onerror = () => { URL.revokeObjectURL(u); ok(null); }; im.src = u;
   }))).then(async p => {
-    const ok = p.filter(Boolean); M.photos.push(...ok); await ecrire('medias', { ...M }).catch(alerteStock);
+    const ok = p.filter(Boolean); M.photos.push(...ok); E.photosEnCours--; await rangerPhotos(M, ok);
     toast(ok.length < l.length ? 'Une photo est illisible' : ok.length + ' photo' + s_(ok.length) + ' ajoutée' + s_(ok.length)); if (E.vue === 'constat' && !E.form && !E.dessin) afficher();
     // La position arrive ensuite, sans faire attendre. Une photo ancienne (galerie) n'est pas prise ici : pas de position.
-    const g = await lieu; if (g) { ok.forEach(x => { if (Date.now() - x.geo.at < 15 * 60000) Object.assign(x.geo, g); }); ecrire('medias', { ...M }).catch(alerteStock); }
+    const g = await lieu; if (g) { ok.forEach(x => { if (Date.now() - x.geo.at < 15 * 60000) Object.assign(x.geo, g); }); rangerPhotos(M, ok); }
   });
 }
 let posMemo = null;
@@ -521,7 +556,7 @@ function demanderNiveau() { const n = (prompt('Quel niveau ou quel endroit ?', '
 function poserF(chemin, v) { const p = chemin.split('.'); let o = E.form.t; while (p.length > 1) o = o[p.shift()]; o[p[0]] = v; }
 
 const A = {
-  async accueil() { await sauverMaintenant(); E.R = E.M = null; E.vue = 'accueil'; fermer(); await rafraichirListe(); afficher(); },
+  async accueil() { await finirLegende(); await sauverMaintenant(); E.R = E.M = null; E.vue = 'accueil'; fermer(); await rafraichirListe(); afficher(); },
   nouveau() { const r = constatNeuf(); r.num = r.numAuto = prendreNumero(); creer(r); synchro(); },
   ouvrir(v) { ouvrir(v); },
   async etape(v) {
@@ -536,13 +571,13 @@ const A = {
   },
   plus(v, el, ev) { E.plus = !E.plus; },
   chantier(v) {
-    const connus = [...E.chantiers, ...E.partages.filter(p => !E.chantiers.some(c => c.addr.toLowerCase() === p.addr.toLowerCase()))], c = connus[v]; if (!c) return;
+    const c = E.connus[v]; if (!c) return;
     fermer();
     change(r => { ['addr', 'cp', 'ville', 'gps', 'client', 'contact', 'email'].forEach(k => { r[k] = c[k] || ''; }); if (c.resp) r.resp = c.resp; if (c.num) { rendreNumero(r); r.num = c.num; r.numAuto = ''; r.visite = String(Math.max(1, parseInt(c.visite, 10) || 1) + 1); } });
     E.etape = 2; afficher(); toast(c.num ? 'Chantier repris — visite ' + E.R.visite : 'Chantier repris');
   },
   tousChantiers() {
-    const connus = [...E.chantiers, ...E.partages.filter(p => !E.chantiers.some(c => c.addr.toLowerCase() === p.addr.toLowerCase()))];
+    const connus = chantiersConnus();
     feuille(h`${teteF('Chantiers connus')}<div class="m">${connus.map((c, i) => h`<button class="rap" data-a="chantier" data-v="${i}"><b>${c.addr}</b><span class="s">${c.client}</span></button>`)}</div>`);
   },
   async gps(v, el) {
@@ -571,7 +606,7 @@ const A = {
     if (prec && 'ep' in t) Object.assign(t, { ep: prec.ep, supp: prec.supp, haut: prec.haut, prots: { ...prec.prots } });
     E.form = { t, edit: false, nb: 0 }; formulaire();
   },
-  modifier(id) { const t = E.R.travaux.find(x => x.id === id); E.form = { t: copie(t), edit: true, nb: 0 }; formulaire(); },
+  modifier(id) { const t = E.R.travaux.find(x => x.id === id); E.form = { t: copie(t), edit: true, nb: 0, avant: JSON.stringify(t) }; formulaire(); },
   f(v, el) {
     const t = E.form.t, k = el.dataset.k;
     if (k === 'type') { const n = { ...neuf[v](), type: v, id: t.id, niveau: t.niveau, zone: t.zone }; ['nb', 'larg', 'long', 'ep', 'supp', 'haut', 'prots', 'sous'].forEach(x => { n[x] = t[x]; }); if (v === 'ouvcar' && !n.sous.length) n.sous = neuf.ouvcar().sous; if (v === 'ouvsci') n.sous = []; E.form.t = n; }
@@ -581,10 +616,11 @@ const A = {
   prot(v) { E.form.t.prots[v] = !E.form.t.prots[v]; formulaire(); },
   motif(v) { E.form.t.texte = v; formulaire(); },
   pas(v, el) { const t = E.form.t; t.nb = Math.max(1, (parseInt(t.nb, 10) || 0) + Number(v)); formulaire(); },
-  sousPlus(v, el) { const t = E.form.t; el.dataset.k === 'coupes' ? t.coupes.push({ nb: 1, long: '', ep: '' }) : t.sous.push({ diam: (t.sous[t.sous.length - 1] || { diam: 200 }).diam, nb: 1, ep: '' }); formulaire(); },
+  sousPlus(v, el) { const t = E.form.t; el.dataset.k === 'coupes' ? t.coupes.push({ nb: 1, long: '', ep: '' }) : t.sous.push({ diam: (t.sous[t.sous.length - 1] || { diam: 200 }).diam, nb: '', ep: '' }); formulaire(); },
   sousOter(v, el) { E.form.t[el.dataset.k].splice(v, 1); formulaire(); },
   ok() {
     const F = E.form, t = F.t, m = manqueTravail(t); if (m) return toast(m);
+    const d = doute(t); if (d && !confirm('Valeur inhabituelle :\n' + d + '\n\nC’est bien ça ?')) return;
     t.nb = 'nb' in t ? Math.max(1, parseInt(t.nb, 10) || 1) : undefined; t.zone = (t.zone || '').trim();
     E.niveau = t.niveau; E.zone = t.zone;
     if (F.edit) { change(r => { r.travaux = r.travaux.map(x => x.id === t.id ? t : x); }); fermer(); afficher(); return; }
@@ -612,8 +648,13 @@ const A = {
   resp(v) { E.resp = v; memo('resp', v); change(r => { r.resp = v; }); afficher(); },
   envoi(v) { change(r => { r.envoi = v; }); afficher(); },
   signer() { if (!E.R.travaux.length) return toast('Saisissez d’abord les travaux'); if (E.R.reserves.has && !E.R.reserves.texte.trim()) return toast('Écrivez d’abord les réserves'); ouvrirSignature(); },
-  async apercu() { try { voirPDF(await fairePDF(E.R, E.M), nomFichier(E.R)); } catch (e) { toast('PDF impossible : ' + e.message); } },
-  envoyer(v, el) { envoyer(el); }, partager() { partagerWA(); }, sansPartage() { finaliser('WhatsApp non partagé'); },
+  // L'iPhone refuse d'ouvrir un PDF préparé trop longtemps après l'appui : un second appui l'ouvre à coup sûr
+  async apercu() { try {
+    if (E.photosEnCours) return toast('Photo en préparation, un instant');
+    const b = await fairePDF(E.R, E.M), n = nomFichier(E.R); if (!navigator.standalone && !/iP(hone|ad|od)/.test(navigator.userAgent)) return voirPDF(b, n);
+    E.pdfVu = [b, n]; feuille(h`${teteF('PDF prêt')}<div class="m"><button class="b p large" style="min-height:60px" data-a="ouvrirPdf">Ouvrir le PDF</button></div>`); } catch (e) { toast('PDF impossible : ' + e.message); } },
+  ouvrirPdf() { const [b, n] = E.pdfVu; voirPDF(b, n); },
+  envoyer(v, el) { if (E.photosEnCours) return toast('Photo en préparation, un instant'); envoyer(el); }, partager() { partagerWA(); }, sansPartage() { finaliser('WhatsApp non partagé'); },
 
   // Constats déjà faits
   async detail(id) {
@@ -621,6 +662,7 @@ const A = {
     feuille(h`${teteF('Constat ' + numComplet(r))}<div class="m">
       <p style="margin-bottom:10px"><b>${r.addr}</b><br>${r.client} · ${periode(r)}</p>
       ${r.statut !== 'envoye' && h`<div class="info ${r.statut === 'refus' ? 'r' : ''}">${r.statut === 'refus' ? 'Envoi refusé : ' : 'Il partira tout seul. '}${r.erreur || ''}</div>`}
+      ${r.nonRecu && h`<div class="info r"><b>Le client n’a pas reçu ce constat</b> : son adresse email est refusée. Corrigez-la puis renvoyez.</div>`}
       ${r.statut === 'envoye' && r.envoyeLe && h`<p style="color:var(--gris);margin-bottom:10px">Envoyé le ${dateFr(jourISO(new Date(r.envoyeLe)))} à ${heureFr(r.envoyeLe)}${r.essai ? ' au responsable seulement (essai)' : c.cc && ' à ' + c.to}</p>`}
       ${(r.statut === 'refus' || r.statut === 'envoye') && m.pdf && h`<label class="c"><span>${r.statut === 'refus' ? 'Corriger l’adresse email' : 'Renvoyer le même PDF à'}</span><input type="email" id="re-email" value="${c.cc ? c.to : r.email}" autocapitalize="off"></label><button class="b p large" style="margin-bottom:10px" data-a="renvoyer">${r.statut === 'refus' ? 'Envoyer' : 'Renvoyer'}</button>`}
       ${r.statut === 'attente' && h`<button class="b p large" style="margin-bottom:10px" data-a="vider">Envoyer maintenant</button>`}
@@ -636,7 +678,7 @@ const A = {
     const resp = EQUIPE.find(x => x.id === r.resp) || EQUIPE.find(x => x.nom === (r.colis || {}).responsable) || EQUIPE[0];
     const premier = r.statut === 'refus';
     r.colis = { ...r.colis, to: e, cc: e.toLowerCase() === resp.email ? '' : resp.email, renvoi: premier ? !!r.colis.renvoi : true, note: '' }; if (!premier) r.msgId = uid();
-    Object.assign(r, { statut: 'attente', erreur: '', prochain: 0, essais: 0, email: e, maj: Date.now() });
+    Object.assign(r, { statut: 'attente', erreur: '', prochain: 0, essais: 0, email: e, nonRecu: false, maj: Date.now() });
     await ecrire('constats', r); E.finiId = r.id; fermer(); await rafraichirListe(); E.vue = 'fini'; afficher(); vider();
   },
   async moiMeme() { // le chef transmet lui-même ; l'archivage et la copie au responsable restent automatiques
@@ -650,7 +692,7 @@ const A = {
     fermer(); await creer(r); E.etape = 2; afficher(); toast('Visite ' + r.visite + ' prête');
   },
   async corriger() {
-    const o = E.det, r = { ...copie(o), id: uid(), msgId: uid(), statut: 'brouillon', corrige: true, maj: Date.now(), sig: { nom: o.sig.nom, at: '', contenu: '', absent: o.sig.absent } }; ['colis', 'erreur', 'envoyeLe', 'essais', 'prochain', 'numAuto'].forEach(k => delete r[k]);
+    const o = E.det, r = { ...copie(o), id: uid(), msgId: uid(), statut: 'brouillon', corrige: true, maj: Date.now(), sig: { nom: o.sig.nom, at: '', contenu: '', absent: o.sig.absent }, origine: o.msgId }; ['finAuto', 'dateAuto', 'nonRecu', 'colis', 'erreur', 'envoyeLe', 'essais', 'prochain', 'numAuto'].forEach(k => delete r[k]);
     fermer(); await creer(r, { ...E.detM, id: r.id, sig: '', pdf: null }); E.etape = 2; afficher(); toast('Corrigez, puis faites resigner');
   },
   async effacer() {
@@ -667,7 +709,17 @@ const A = {
     if (res.ok) { E.compte = { ...E.compte, nom: res.nom, tech: E.compte.tech || res.nom }; await memo('compte', E.compte); await A.accueil(); toast('Bonjour ' + res.nom); vider(true); }
     else { E.compte = av; el.disabled = false; el.textContent = 'Valider'; z.innerHTML = h`<div class="info r">${res.code === 'ACCES' ? 'Code inconnu. Vérifiez auprès de la direction.' : 'Pas de réponse. Vérifiez le réseau et réessayez.'}</div>`.__h; }
   },
-  vider() { fermer(); vider(true); }, fermer() { fermer(); if (E.vue === 'constat') afficher(); },
+  vider() { fermer(); vider(true); },
+  // Une ligne remplie n'est jamais perdue : « Terminé » l'ajoute, sinon on demande
+  fermer(v, el) {
+    const F = E.form;
+    if (F && !F.edit && entame(F.t)) {
+      const m = manqueTravail(F.t), fini = el && el.classList.contains('b');
+      if (!m && (fini || confirm('Cette ligne n’est pas ajoutée au constat.\nL’ajouter ?'))) { const n = F.nb; A.ok(); if (F.nb === n) return; toast('Ligne ajoutée'); }
+      else if (m && !confirm('Ligne incomplète : ' + m.toLowerCase() + '.\nL’abandonner ?')) return;
+    } else if (F && F.edit && JSON.stringify(F.t) !== F.avant && !confirm('Abandonner vos changements ?')) return;
+    fermer(); if (E.vue === 'constat') afficher();
+  },
   // Dessin
   dAnnuler() { E.dessin.traits.pop(); E.dessin.tracer(); }, dEffacer() { const d = E.dessin; d.traits = []; if (d.fond && d.croquis) d.fond = null; d.tracer(); },
   dCouleur(v, el) { E.dessin.couleur = v; document.querySelectorAll('[data-a=dCouleur]').forEach(b => b.classList.toggle('on', b === el)); },
@@ -687,7 +739,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const el = e.target, d = el.dataset;
   if (d.f) { poserF(d.f, el.value); majResume(); }
-  else if (d.legende) { const p = E.M.photos.find(x => x.id === d.legende); if (p) { p.legende = el.value; clearTimeout(poserPhotos.t); poserPhotos.t = setTimeout(sauverMedia, 400); } }
+  else if (d.legende) { const p = E.M.photos.find(x => x.id === d.legende); if (p) { p.legende = el.value; clearTimeout(poserPhotos.t); poserPhotos.t = setTimeout(finirLegende, 400); } }
   else if (d.c && E.R) {
     const v = el.value;
     change(r => { if (d.c === 'reserves') r.reserves.texte = v; else r[d.c] = d.c === 'email' ? v.trim() : v; if (d.c === 'addr') r.gps = r.cp = r.ville = ''; });
@@ -854,7 +906,7 @@ function voirPDF(blob, nom) {
 }
 async function partager(blob, nom, texte) {
   const f = new File([blob], nom, { type: 'application/pdf' });
-  if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: nom, ...(texte ? { text: texte } : {}) }); return true; } catch (e) { return false; } }
+  if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: nom, ...(texte ? { text: texte } : {}) }); return true; } catch (e) { if (e.name !== 'AbortError') toast('Le téléphone a bloqué l’ouverture : réessayez'); return false; } }
   const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = nom; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
   toast('PDF téléchargé : joignez-le à votre message'); return true;
 }
@@ -886,7 +938,7 @@ async function finaliser(mode) {
   const auClient = direct && r.email.toLowerCase() !== resp.email;
   r.colis = {
     to: auClient ? r.email : resp.email, cc: auClient ? resp.email : '', emailClient: r.sig.absent ? '' : r.email, num: numComplet(r), date: r.date, debut: r.debut, fin: r.fin, addr: r.addr, client: r.client, contact: r.contact, tech: r.tech, responsable: resp.nom,
-    envoi: r.sig.absent ? 'Client absent' : mode, corrige: r.corrige, reserves: r.reserves.has ? r.reserves.texte.trim() : '', photos: M.photos.length, filename: nomFichier(r),
+    envoi: r.sig.absent ? 'Client absent' : mode, corrige: r.corrige, origine: r.origine || '', reserves: r.reserves.has ? r.reserves.texte.trim() : '', photos: M.photos.length, filename: nomFichier(r),
     signature: r.sig.absent ? 'Client absent' : r.sig.nom + ' le ' + dateFr(jourISO(new Date(r.sig.at))) + ' à ' + heureFr(r.sig.at),
     note: mode === 'WhatsApp' ? 'Partagé au client par WhatsApp.' : mode === 'WhatsApp non partagé' ? 'ATTENTION : le client n’a PAS reçu ce constat.' : r.sig.absent ? 'Client absent : constat non signé, non envoyé au client.' : '',
     lignes: toutesLignes(r), metres: metres(r)
@@ -930,6 +982,18 @@ async function vider(force) {
 
 // Personnel, numéros d'avance et chantiers récents, en un seul appel
 let synchroEnCours = false;
+// Emails revenus « adresse introuvable » : le constat est signalé sur le téléphone du chef
+async function noterRetours(l) {
+  let n = 0;
+  for (const x of l || []) for (const r of E.liste.filter(r => r.statut === 'envoye' && !r.nonRecu && r.colis && r.colis.cc && r.colis.num === x.num && x.t > r.envoyeLe)) { r.nonRecu = true; await ecrire('constats', r); n++; }
+  if (n && E.vue === 'accueil' && !$('#feuille').className) afficher();
+}
+// Noms et numéro arrivés pendant que l'étape 1 est ouverte : on complète sans rien déplacer sous le doigt
+function rafraichirChantier() {
+  if (E.vue !== 'constat' || E.etape !== 1 || $('#feuille').className) return;
+  const a = document.activeElement || document.body, s = $('header .t small'), n = $('[data-c=num]'); if (s) s.textContent = 'N° ' + numComplet(E.R); if (n && n !== a) n.value = E.R.num;
+  if (a.tagName !== 'SELECT' && a.dataset.c !== 'tech') { const v = $('[data-a2=tech]'); if (v && v.options.length <= 2) { E.chefs.forEach(c => v.add(new Option(c, c, false, c === E.R.tech), v.options[v.options.length - 1])); if (!E.R.tech) v.value = ''; } }
+}
 async function synchro(strict) {
   if (synchroEnCours && !strict || !peutEnvoyer() || !navigator.onLine) return { code: 'RESEAU' };
   synchroEnCours = true;
@@ -939,7 +1003,8 @@ async function synchro(strict) {
     if (!d.ok) return d;
     E.chefs = d.chefs || []; E.partages = d.chantiers || [];
     if (d.nums && d.nums.length) { E.numeros = [...E.numeros.filter(n => String(n).startsWith(mois)), ...d.nums.map(String)]; memo('numeros', E.numeros); }
-    memo('chefs', E.chefs); memo('partages', E.partages); return d;
+    memo('chefs', E.chefs); memo('partages', E.partages);
+    await noterRetours(d.retours); numeroDefinitif(); rafraichirChantier(); return d;
   } catch (e) { return { code: 'RESEAU' }; } finally { synchroEnCours = false; }
 }
 
@@ -953,8 +1018,8 @@ async function synchro(strict) {
   synchro(); vider();
   addEventListener('online', () => { E.enLigne = true; if (E.vue === 'accueil') afficher(); synchro(); vider(true); });
   addEventListener('offline', () => { E.enLigne = false; if (E.vue === 'accueil') afficher(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) sauverMaintenant(); else vider(); });
-  addEventListener('pagehide', sauverMaintenant);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { finirLegende(); sauverMaintenant(); } else vider(); });
+  addEventListener('pagehide', () => { finirLegende(); sauverMaintenant(); });
   setInterval(() => vider(), 60000);
   if ('serviceWorker' in navigator) {
     // Nouvelle version prête : on recharge, mais jamais au milieu d'un constat
