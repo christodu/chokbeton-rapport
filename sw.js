@@ -1,7 +1,7 @@
 /* CHOK'BETON — fonctionnement sans réseau.
    ⚠️ À CHAQUE mise en ligne, augmenter le numéro ci-dessous : c'est ce qui
    fait prendre la nouvelle version aux téléphones, tous fichiers ensemble. */
-var CACHE_VERSION = 'chokbeton-v9';
+var CACHE_VERSION = 'chokbeton-v10';
 
 var FICHIERS = ['./index.html', './app.js', './jspdf.umd.min.js', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 

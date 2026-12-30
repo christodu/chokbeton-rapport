@@ -8,7 +8,9 @@
 'use strict';
 
 // ═══ 1. RÉGLAGES ET OUTILS ══════════════════════════════════════
-const VERSION = 'v9';
+const VERSION = 'v10 bêta';
+// BÊTA : pas de code, et rien ne part au client. Mettre false ici ET dans apps-script.gs au lancement.
+const BETA = true;
 const SERVEUR = 'https://script.google.com/macros/s/AKfycbxZZpTk0huPOlvI6sbHC6dkBmXEVMUugNGZkzwGVI4GsrRrkIdMW8SpbBJDGKJNukiH-A/exec';
 const GEOCODE = 'https://data.geopf.fr/geocodage';
 const PHOTO_MAX = 1400, PHOTO_Q = 0.7, NB_PHOTOS = 10, NB_HISTORIQUE = 30, NB_NUMEROS = 3;
@@ -45,6 +47,7 @@ const dateFr = s => { const p = String(s || '').split('-'); return p.length === 
 const heureFr = t => { const d = new Date(t); return deux(d.getHours()) + 'h' + deux(d.getMinutes()); };
 const periode = r => r.debut && r.fin && r.debut !== r.fin ? 'du ' + dateFr(r.debut) + ' au ' + dateFr(r.fin) : dateFr(r.debut || r.fin || r.date);
 const numComplet = r => (r.num || '—') + (nombre(r.visite) > 1 ? ' / V' + parseInt(r.visite, 10) : '');
+const aCode = () => !!(E.compte && E.compte.code), essai = () => BETA && !aCode(), peutEnvoyer = () => BETA || aCode();
 const emailOk = e => /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>".]{2,}$/.test(e || '');
 
 // ═══ 2. MÉTIER ══════════════════════════════════════════════════
@@ -293,11 +296,9 @@ function toast(msg, action, fn) {
 }
 let dernierEcran = '';
 function afficher() {
-  const ecran = E.vue + E.etape, y = window.scrollY, rail = $('.puces.file'), x = rail ? rail.scrollLeft : null;
+  const ecran = E.vue + E.etape, y = window.scrollY;
   $('#app').innerHTML = (E.vue === 'accueil' ? accueil() : E.vue === 'code' ? ecranCode() : E.vue === 'fini' ? ecranFini() : constat()).__h;
   window.scrollTo(0, ecran === dernierEcran ? y : 0);
-  const r2 = $('.puces.file');
-  if (r2) { const on = r2.querySelector('.on'); if (ecran === dernierEcran && x !== null) r2.scrollLeft = x; else if (on) r2.scrollLeft = on.offsetLeft - r2.clientWidth / 2 + 30; }
   dernierEcran = ecran;
 }
 const entete = (titre, sous, retour) => h`<header>${retour && h`<button class="rond" data-a="${retour}" aria-label="Retour">←</button>`}<div class="t">${titre}${sous && h`<small>${sous}</small>`}</div></header>`;
@@ -309,7 +310,8 @@ function accueil() {
   const installee = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   return h`${entete('CHOK’BETON', E.compte && E.compte.nom ? E.compte.nom : 'Constats de chantier')}<main>
     ${!base && h`<div class="info r"><b>Navigation privée :</b> rien n’est conservé si vous fermez. Ouvrez l’appli normalement.</div>`}
-    ${!(E.compte && E.compte.code) && h`<button class="info b large" style="text-align:left;font-weight:600" data-a="code">Entrez votre code personnel pour pouvoir envoyer →</button>`}
+    ${essai() && h`<div class="info"><b>Version d’essai :</b> les constats vont au responsable CHOK’BETON, pas au client.</div>`}
+    ${!peutEnvoyer() && h`<button class="info b large" style="text-align:left;font-weight:600" data-a="code">Entrez votre code personnel pour pouvoir envoyer →</button>`}
     ${!E.enLigne && h`<div class="info">Pas de réseau : continuez normalement, tout partira au retour du réseau.</div>`}
     <button class="b p large" style="min-height:66px;font-size:20px;margin-bottom:14px" data-a="nouveau">+ Nouveau constat</button>
     ${en.length > 0 && h`<h2>À terminer ${att > 0 && E.enLigne && h`<button class="lien" data-a="vider">Envoyer maintenant</button>`}</h2>${en.map(carte)}`}
@@ -329,9 +331,9 @@ function ecranFini() {
   return h`${entete('Constat ' + numComplet(r))}<main><div class="carte" style="text-align:center;padding:30px 16px">
     <div style="font-size:54px;line-height:1.2">${env ? '✅' : ref ? '⚠️' : '⏳'}</div>
     <p style="font-size:21px;font-weight:800;margin:8px 0">${env ? 'C’est envoyé' : ref ? 'L’envoi est refusé' : E.envoiEnCours ? 'Envoi en cours…' : 'Enregistré, partira tout seul'}</p>
-    <p style="color:var(--gris)">${env ? (r.colis && r.colis.cc ? 'Reçu par ' + r.colis.to + ' et ' + r.colis.responsable + '.' : 'Reçu par ' + (r.colis || {}).responsable + '.') : ref ? r.erreur : 'Le constat est en sécurité sur ce téléphone. Vous pouvez continuer à travailler.'}</p>
+    <p style="color:var(--gris)">${env && r.essai ? 'Version d’essai : reçu par ' + r.colis.responsable + ' seulement, pas par le client.' : env ? (r.colis && r.colis.cc ? 'Reçu par ' + r.colis.to + ' et ' + r.colis.responsable + '.' : 'Reçu par ' + (r.colis || {}).responsable + '.') : ref ? r.erreur : 'Le constat est en sécurité sur ce téléphone. Vous pouvez continuer à travailler.'}</p>
     ${ref && h`<button class="b p large" style="margin-top:14px" data-a="detail" data-v="${r.id}">Corriger</button>`}
-    ${!env && !(E.compte && E.compte.code) && h`<button class="b n large" style="margin-top:14px" data-a="code">Entrer mon code pour l’envoyer</button>`}</div>
+    ${!env && !peutEnvoyer() && h`<button class="b n large" style="margin-top:14px" data-a="code">Entrer mon code pour l’envoyer</button>`}</div>
     <button class="b p large" data-a="nouveau" style="margin-bottom:10px">+ Nouveau constat</button><button class="b large" data-a="accueil">Accueil</button></main>`;
 }
 
@@ -371,13 +373,18 @@ function etape1() {
 }
 
 const niveauxVus = () => [...NIVEAUX, ...new Set(E.R.travaux.map(t => t.niveau).concat(E.niveau).filter(n => n && !NIVEAUX.includes(n)))];
-const railNiveaux = (sel, act) => h`<div class="puces file">${niveauxVus().map(n => { const c = E.R.travaux.filter(t => t.niveau === n).length; return h`<button class="pu ${n === sel ? 'on' : ''}" data-a="${act}" data-v="${n}">${n}${c > 0 && h`<sup>${c}</sup>`}</button>`; })}<button class="pu" data-a="${act}Autre">Autre…</button></div>`;
+// Tous les étages d'un coup d'œil : une ligne de sous-sols, puis les étages 5 par 5, puis les noms longs
+const grilleNiveaux = (sel, act, sauf) => {
+  const b = n => { const c = E.R.travaux.filter(t => t.niveau === n).length; return h`<button class="pu ${n === sel ? 'on' : ''}" data-a="${act}" data-v="${n}" ${sauf && h`data-k="${sauf}"`}>${n}${c > 0 && h`<sup>${c}</sup>`}</button>`; };
+  const l = niveauxVus().filter(n => n !== sauf), court = n => /^(SS|RD|R\+)/.test(n) && NIVEAUX.includes(n);
+  return h`<div class="etages"><div class="gr">${l.filter(court).map(b)}</div><div class="puces">${l.filter(n => !court(n)).map(b)}${!sauf && h`<button class="pu" data-a="${act}Autre">Autre…</button>`}</div></div>`;
+};
 const zones = () => [...new Set(E.R.travaux.map(t => t.zone).filter(Boolean))];
 
 function etape2() {
   const r = E.R, M = E.M, gr = [];
   trier(r.travaux).forEach(t => { const d = gr[gr.length - 1]; d && d.n === t.niveau ? d.l.push(t) : gr.push({ n: t.niveau, l: [t] }); });
-  return h`<div class="carte"><div class="lib">Où ?</div>${railNiveaux(E.niveau, 'niveau')}
+  return h`<div class="carte"><div class="lib">Où ?</div>${grilleNiveaux(E.niveau, 'niveau')}
       <div class="lib" style="margin-top:8px">Qu’avez-vous fait ?</div>
       <div class="gr g3">${['car', 'sci', 'ouvcar', 'cb', 'att', 'note'].map(t => h`<button class="tuile" data-a="ajouter" data-v="${t}">${icone(t)}${TYPES[t].nom}</button>`)}</div></div>
     ${gr.length > 0 && h`<div class="carte" style="padding-top:4px">${gr.map(g => h`<div class="niv"><span>${g.n}</span><button class="lien" data-a="copierNiveau" data-v="${g.n}">Copier vers…</button></div>
@@ -441,12 +448,11 @@ function formulaire() {
       ${bloc('Traits de sciage, au total', h`${t.coupes.map((k, i) => h`<div class="li" style="margin-bottom:7px"><div class="unite"><input type="text" inputmode="numeric" data-f="coupes.${i}.nb" value="${k.nb}" aria-label="Nombre"><i>nb</i></div><div class="unite"><input type="text" inputmode="decimal" data-f="coupes.${i}.long" value="${k.long}" placeholder="2,10" aria-label="Longueur"><i>m</i></div><div class="unite"><input type="text" inputmode="decimal" data-f="coupes.${i}.ep" value="${k.ep}" placeholder="${t.ep}" aria-label="Épaisseur"><i>cm</i></div><button class="ic fixe" data-a="sousOter" data-k="coupes" data-v="${i}" aria-label="Supprimer">✕</button></div>`)}<button class="b fin" data-a="sousPlus" data-k="coupes">+ Trait</button>`)}
       ${bloc('Blocs évacués (optionnel)', saisie('blocs', t.blocs, 'blocs', '4'))}`}
     ${bloc(t.type === 'ouvsci' ? 'Carottages (optionnel)' : 'Carottages, au total', sousCar)}${toutes}`;
-  const tete = $('#feuille .m'), y = tete ? tete.scrollTop : 0, rail = $('#feuille .puces.file'), rx = rail ? rail.scrollLeft : null;
-  feuille(h`${teteF((F.edit ? 'Modifier : ' : '') + TYPES[t.type].nom)}<div class="m"><div class="bl">${railNiveaux(t.niveau, 'fNiveau')}
+  const tete = $('#feuille .m'), y = tete ? tete.scrollTop : 0;
+  feuille(h`${teteF((F.edit ? 'Modifier : ' : '') + TYPES[t.type].nom)}<div class="m"><div class="bl">${F.choix ? grilleNiveaux(t.niveau, 'fNiveau') : h`<button class="etage" data-a="fChoix"><span>Étage : <b>${t.niveau}</b></span><i>Changer</i></button>`}
       <input type="text" data-f="zone" value="${t.zone}" list="zones" placeholder="Zone (optionnel) : file 5, local S3, escalier 10" aria-label="Zone" autocomplete="off"><datalist id="zones">${zones().map(z => h`<option value="${z}">`)}</datalist></div>${c}</div>
     <div class="b0" style="display:block"><div class="resume" id="resume"></div><div class="li">${F.edit ? h`<button class="b p large" data-a="ok">Enregistrer</button>` : h`<button class="b" data-a="fermer">Terminé</button><button class="b p" style="flex:2" data-a="ok">Ajouter</button>`}</div></div>`);
   $('#feuille .m').scrollTop = y;
-  const nr = $('#feuille .puces.file'), on = nr.querySelector('.on'); nr.scrollLeft = rx !== null ? rx : on ? on.offsetLeft - nr.clientWidth / 2 : 0;
   majResume();
 }
 function majResume() {
@@ -556,7 +562,8 @@ const A = {
   // Travaux
   niveau(v) { E.niveau = v; E.zone = ''; afficher(); },
   niveauAutre() { const n = demanderNiveau(); if (n) A.niveau(n); },
-  fNiveau(v) { E.form.t.niveau = v; if (!E.form.edit) E.form.t.zone = ''; formulaire(); },
+  fChoix() { E.form.choix = true; formulaire(); },
+  fNiveau(v) { E.form.choix = false; E.form.t.niveau = v; if (!E.form.edit) E.form.t.zone = ''; formulaire(); },
   fNiveauAutre() { const n = demanderNiveau(); if (n) A.fNiveau(n); },
   ajouter(type) {
     const prec = [...E.R.travaux].reverse().find(t => t.type === type), t = { ...neuf[type](), type, id: uid(), niveau: E.niveau, zone: E.zone };
@@ -590,7 +597,7 @@ const A = {
   doubler(id) { change(r => { const i = r.travaux.findIndex(x => x.id === id); r.travaux.splice(i + 1, 0, { ...copie(r.travaux[i]), id: uid() }); }); afficher(); toast('Ligne dupliquée'); },
   oter(id) { const av = copie(E.R.travaux), R = E.R; change(r => { r.travaux = r.travaux.filter(x => x.id !== id); }); afficher(); toast('Ligne supprimée', 'Annuler', () => { if (E.R === R) { change(r => { r.travaux = av; }); afficher(); } }); },
   copierNiveau(n) {
-    feuille(h`${teteF('Copier ' + n + ' vers…')}<div class="m"><div class="gr" style="grid-template-columns:repeat(4,1fr)">${NIVEAUX.filter(x => x !== n).map(x => h`<button class="pu" style="font-size:15px" data-a="copierOk" data-k="${n}" data-v="${x}">${x}</button>`)}</div></div>`);
+    feuille(h`${teteF('Copier ' + n + ' vers…')}<div class="m">${grilleNiveaux('', 'copierOk', n)}</div>`);
   },
   copierOk(v, el) { const n = el.dataset.k; let c = 0; change(r => { r.travaux.filter(t => t.niveau === n && t.type !== 'att' && !(t.type === 'note' && t.genre === 'obs')).forEach(t => { c++; r.travaux.push({ ...copie(t), id: uid(), niveau: v }); }); }); E.niveau = v; fermer(); afficher(); toast(c + ' ligne' + s_(c) + ' copiée' + s_(c) + ' en ' + v); },
 
@@ -614,7 +621,7 @@ const A = {
     feuille(h`${teteF('Constat ' + numComplet(r))}<div class="m">
       <p style="margin-bottom:10px"><b>${r.addr}</b><br>${r.client} · ${periode(r)}</p>
       ${r.statut !== 'envoye' && h`<div class="info ${r.statut === 'refus' ? 'r' : ''}">${r.statut === 'refus' ? 'Envoi refusé : ' : 'Il partira tout seul. '}${r.erreur || ''}</div>`}
-      ${r.statut === 'envoye' && r.envoyeLe && h`<p style="color:var(--gris);margin-bottom:10px">Envoyé le ${dateFr(jourISO(new Date(r.envoyeLe)))} à ${heureFr(r.envoyeLe)}${c.cc && ' à ' + c.to}</p>`}
+      ${r.statut === 'envoye' && r.envoyeLe && h`<p style="color:var(--gris);margin-bottom:10px">Envoyé le ${dateFr(jourISO(new Date(r.envoyeLe)))} à ${heureFr(r.envoyeLe)}${r.essai ? ' au responsable seulement (essai)' : c.cc && ' à ' + c.to}</p>`}
       ${(r.statut === 'refus' || r.statut === 'envoye') && m.pdf && h`<label class="c"><span>${r.statut === 'refus' ? 'Corriger l’adresse email' : 'Renvoyer le même PDF à'}</span><input type="email" id="re-email" value="${c.cc ? c.to : r.email}" autocapitalize="off"></label><button class="b p large" style="margin-bottom:10px" data-a="renvoyer">${r.statut === 'refus' ? 'Envoyer' : 'Renvoyer'}</button>`}
       ${r.statut === 'attente' && h`<button class="b p large" style="margin-bottom:10px" data-a="vider">Envoyer maintenant</button>`}
       ${m.pdf && h`<div class="li" style="margin-bottom:10px"><button class="b" data-a="voirPdf">Voir le PDF</button><button class="b" data-a="partagerPdf">Partager</button></div>`}
@@ -784,12 +791,12 @@ async function fairePDF(r, M) {
   const LQ = D - 26, teteTab = () => { police(7.5, true, GRIS); ecr('DÉSIGNATION', G, y); ecr('QUANTITÉ', LQ, y, { align: 'right' }); ecr('UNITÉ', D, y, { align: 'right' }); trait(y + 1.6); y += 5.4; };
   titre('Travaux réalisés'); teteTab();
   let ou = null;
-  const teteNiv = (ici, suite) => { doc.setFillColor(238, 241, 244); doc.rect(G, y - 3.8, D - G, 5.6, 'F'); police(9.5, true); ecr(ici + (suite ? ' (suite)' : ''), G + 1.5, y); y += 6; };
+  const teteNiv = (ici, suite) => { police(10.5, true); const t = couper(ici + (suite ? ' (suite)' : ''), D - G - 3), h = (t.length - 1) * 4.6; doc.setFillColor(238, 241, 244); doc.rect(G, y - 4.1, D - G, 6 + h, 'F'); ecr(t, G + 1.5, y); y += 6.3 + h; };
   toutesLignes(r).forEach(l => {
     const ici = [l.niveau, l.zone].filter(Boolean).join(' — '), x = l.sous ? G + 6 : G + 1.5; police(9.5, false); const des = couper(l.des, LQ - 22 - x), prot = l.prot ? couper(l.prot, LQ - 22 - x) : [];
     // Un texte plus long qu'une page est découpé
     let reste = des;
-    if (y + (ici !== ou ? 9 : 0) + Math.min(des.length, 30) * 4.3 + prot.length * 3.8 > BAS) { page(); teteTab(); if (ici === ou) teteNiv(ici, true); }
+    if (y + (ici !== ou ? 9 + Math.floor(ici.length / 85) * 4.6 : 0) + Math.min(des.length, 30) * 4.3 + prot.length * 3.8 > BAS) { page(); teteTab(); if (ici === ou) teteNiv(ici, true); }
     if (ici !== ou) { if (ou !== null) y += 1.5; teteNiv(ici); ou = ici; }
     if (l.unite) { police(9.5, true); ecr(fr(l.qte), LQ, y, { align: 'right' }); police(9.5, false); ecr(l.unite, D, y, { align: 'right' }); }
     while (reste.length) { const n = Math.max(1, Math.min(reste.length, Math.floor((BAS - y) / 4.3) + 1)); police(9.5, false, l.sous || l.note ? GRIS : null); ecr(reste.slice(0, n), x, y); y += n * 4.3; reste = reste.slice(n); if (reste.length) { page(); teteNiv(ici, true); } }
@@ -899,7 +906,7 @@ const enBase64 = b => new Promise((ok, ko) => { const f = new FileReader(); f.on
 /* Vide la file. Un seul passage à la fois. Un constat refusé n'arrête pas les
    autres ; sans réseau, on attend et on espace les essais. */
 async function vider(force) {
-  if (E.envoiEnCours) return; if (!E.compte || !E.compte.code) { if (force) A.code(); return; }
+  if (E.envoiEnCours) return; if (!peutEnvoyer()) { if (force) A.code(); return; }
   if (!navigator.onLine) { if (force) toast('Pas de réseau pour le moment'); return; }
   E.envoiEnCours = true;
   const passage = async () => {
@@ -908,11 +915,11 @@ async function vider(force) {
       const r = await lire('constats', id), m = await lire('medias', id); if (!r || r.statut !== 'attente') continue; let res = null;
       try { if (!m || !m.pdf) throw new Error('PDF introuvable'); res = await appel({ action: 'constat', msgId: r.msgId, pdf: await enBase64(m.pdf), ...r.colis }); } catch (e) { res = { code: 'RESEAU', error: e.name === 'AbortError' ? 'réseau trop lent' : 'pas de réponse du serveur' }; }
       const x = await lire('constats', id); if (!x) continue; // supprimé pendant l'envoi
-      if (res.success === true) Object.assign(x, { statut: 'envoye', envoyeLe: Date.now(), erreur: '' });
+      if (res.success === true) Object.assign(x, { statut: 'envoye', envoyeLe: Date.now(), erreur: '', essai: essai() && !!r.colis.cc });
       else if (res.code === 'DEST' || res.code === 'REFUS') Object.assign(x, { statut: 'refus', erreur: res.error });
       else { x.essais = (x.essais || 0) + 1; x.erreur = { ACCES: 'Votre code n’est plus reconnu.', QUOTA: 'Limite d’emails du jour atteinte : il partira demain.', RESEAU: 'Dernier essai : ' + res.error + '.' }[res.code] || 'Dernier essai : ' + (res.error || 'erreur du serveur') + '.'; x.prochain = Date.now() + (res.code === 'QUOTA' ? 60 : Math.min(30, 2 ** x.essais)) * 60000; }
       await ecrire('constats', x); await rafraichirListe();
-      if (res.code === 'ACCES') { E.compte.code = ''; memo('compte', E.compte); toast('Code refusé : demandez-le à la direction'); break; }
+      if (res.code === 'ACCES') { E.compte = { ...(E.compte || {}), code: '' }; memo('compte', E.compte); toast('Code refusé : demandez-le à la direction'); break; }
       if (res.code === 'RESEAU' || res.code === 'QUOTA') break;
     }
   };
@@ -924,7 +931,7 @@ async function vider(force) {
 // Personnel, numéros d'avance et chantiers récents, en un seul appel
 let synchroEnCours = false;
 async function synchro(strict) {
-  if (synchroEnCours && !strict || !E.compte || !E.compte.code || !navigator.onLine) return { code: 'RESEAU' };
+  if (synchroEnCours && !strict || !peutEnvoyer() || !navigator.onLine) return { code: 'RESEAU' };
   synchroEnCours = true;
   try {
     const mois = jourISO().slice(2, 4) + jourISO().slice(5, 7), bons = E.numeros.filter(n => String(n).startsWith(mois));

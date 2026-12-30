@@ -43,7 +43,10 @@ textarea{min-height:84px;resize:vertical;display:block}
 .bas{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--trait);z-index:20;padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
 .bas>div{max-width:532px;margin:0 auto;display:flex;gap:8px}
 .puces{display:flex;gap:7px;flex-wrap:wrap}
-.puces.file{flex-wrap:nowrap;overflow-x:auto;margin:0 -14px;padding:2px 14px 6px;scrollbar-width:none}.puces.file::-webkit-scrollbar{display:none}
+.etages{margin-bottom:10px}@media(max-width:350px){.gr.g3 .pu,.gr .pu[data-a=resp]{font-size:13px!important}}
+.etages .pu{position:relative;min-height:48px;font-size:17px}.etages .puces{margin-top:6px;gap:6px}.etages .puces .pu{flex:1 1 auto;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.etages sup{position:absolute;top:-6px;right:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--vert);color:#fff!important;font-size:12px;line-height:20px;text-align:center;margin:0}
+.etage{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:48px;padding:6px 12px;margin-bottom:8px;border-radius:10px;border:1.5px solid #aeb9c2;background:#fff;font-size:17px;text-align:left;overflow-wrap:anywhere}.etage span{min-width:0}.etage i{font-style:normal;font-weight:700;font-size:15px;color:#175fb8}
 .pu{min-height:44px;min-width:46px;padding:0 12px;border-radius:10px;background:#fff;border:1.5px solid #aeb9c2;font-weight:700;font-size:16px;flex:none;white-space:nowrap}
 .pu.on{background:var(--n);color:var(--j);border-color:var(--n)}
 .pu sup{font-size:11px;color:var(--vert);margin-left:2px}.pu.on sup{color:var(--j)}
@@ -52,6 +55,7 @@ textarea{min-height:84px;resize:vertical;display:block}
 .tuile{background:#fff;border:1.5px solid #aeb9c2;border-radius:12px;min-height:78px;font-weight:800;font-size:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;color:var(--n)}
 .tuile svg{width:27px;height:27px}
 .niv{display:flex;align-items:center;justify-content:space-between;font-weight:800;padding:10px 0 4px;border-bottom:3px solid var(--j)}
+.niv span{min-width:0;overflow-wrap:anywhere;font-size:18px}.niv .lien{flex:none;margin-left:10px}
 .lg{display:flex;align-items:center;border-bottom:1px solid var(--trait)}
 .lg .d{flex:1;min-width:0;text-align:left;padding:10px 0;font-size:16px;overflow-wrap:anywhere}
 .lg .d b{display:block}.lg .d span{display:block;font-size:14px;color:var(--gris)}
@@ -84,7 +88,7 @@ textarea{min-height:84px;resize:vertical;display:block}
 .sugg{border:1.5px solid #aeb9c2;border-radius:10px;overflow:hidden;margin-top:-6px;margin-bottom:12px;background:#fff}.sugg:empty{display:none}
 .sugg button{display:block;width:100%;text-align:left;padding:11px 12px;border-bottom:1px solid var(--trait);min-height:46px}.sugg small{color:var(--gris);display:block}
 canvas{touch-action:none;background:#fff;border-radius:10px;border:1.5px solid #aeb9c2;display:block}
-table.rec{width:100%;border-collapse:collapse;font-size:15px}.rec td{padding:6px 0;border-bottom:1px solid var(--trait);vertical-align:top}.rec td:last-child{text-align:right;white-space:nowrap;font-weight:700;padding-left:10px}.rec tr.k td{font-weight:800;border-bottom:2px solid var(--j);padding-top:11px;text-align:left}
+table.rec{width:100%;border-collapse:collapse;font-size:15px}.rec td{padding:6px 0;border-bottom:1px solid var(--trait);vertical-align:top}.rec td:last-child{text-align:right;white-space:nowrap;font-weight:700;padding-left:10px}.rec tr.k td{padding-left:0;white-space:normal;overflow-wrap:anywhere;font-size:17px;font-weight:800;border-bottom:2px solid var(--j);padding-top:11px;text-align:left}
 #toast{position:fixed;left:14px;right:14px;top:calc(70px + env(safe-area-inset-top));z-index:80;pointer-events:none;display:flex;justify-content:center}
 #toast div{background:#101820;color:#fff;padding:11px 15px;border-radius:11px;font-weight:700;display:flex;gap:14px;align-items:center;pointer-events:auto;font-size:15px}#toast button{color:var(--j);font-weight:800;min-height:32px}
 </style>
