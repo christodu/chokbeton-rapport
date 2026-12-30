@@ -1,72 +1,28 @@
-/* CHOK'BETON — Service Worker
-   Rôle : rendre l'app installable (écran d'accueil) et utilisable sans réseau.
-   ⚠️ À chaque mise à jour d'index.html, incrémenter CACHE_VERSION ci-dessous. */
+/* CHOK'BETON — fonctionnement sans réseau.
+   ⚠️ À CHAQUE mise en ligne, augmenter le numéro ci-dessous : c'est ce qui
+   fait prendre la nouvelle version aux téléphones, tous fichiers ensemble. */
+var CACHE_VERSION = 'chokbeton-v9';
 
-var CACHE_VERSION = 'chokbeton-v4';
+var FICHIERS = ['./index.html', './app.js', './jspdf.umd.min.js', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
-// Ressources indispensables au démarrage hors ligne
-var APP_SHELL = [
-  './',
-  './index.html',
-  './manifest.json',
-  './icon-192.png',
-  './icon-512.png',
-  './apple-touch-icon.png',
-  'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'
-];
-
+// Tout ou rien : si un fichier manque, l'ancienne version reste en place
 self.addEventListener('install', function (e) {
-  e.waitUntil(
-    caches.open(CACHE_VERSION)
-      .then(function (c) { return c.addAll(APP_SHELL); })
-      .then(function () { return self.skipWaiting(); })
-  );
+  e.waitUntil(caches.open(CACHE_VERSION).then(function (c) {
+    return c.addAll(FICHIERS.map(function (f) { return new Request(f, { cache: 'reload' }); }));
+  }).then(function () { return self.skipWaiting(); }));
 });
 
 self.addEventListener('activate', function (e) {
-  e.waitUntil(
-    caches.keys()
-      .then(function (keys) {
-        return Promise.all(keys.map(function (k) {
-          return k === CACHE_VERSION ? null : caches.delete(k);
-        }));
-      })
-      .then(function () { return self.clients.claim(); })
-  );
+  e.waitUntil(caches.keys().then(function (l) {
+    return Promise.all(l.filter(function (k) { return k.indexOf('chokbeton-') === 0 && k !== CACHE_VERSION; }).map(function (k) { return caches.delete(k); }));
+  }).then(function () { return self.clients.claim(); }));
 });
 
+// L'appli s'ouvre toujours depuis le téléphone : immédiat, même en sous-sol
 self.addEventListener('fetch', function (e) {
-  var req = e.request;
-  if (req.method !== 'GET') return;                       // POST vers Apps Script : jamais intercepté
-  if (req.url.indexOf('script.google.com') !== -1) return; // envoi + numérotation : toujours réseau
-
-  // index.html : réseau d'abord (pour récupérer les mises à jour), cache en secours
-  var isDoc = req.mode === 'navigate' || req.destination === 'document';
-  if (isDoc) {
-    e.respondWith(
-      fetch(req)
-        .then(function (res) {
-          var copy = res.clone();
-          caches.open(CACHE_VERSION).then(function (c) { c.put('./index.html', copy); });
-          return res;
-        })
-        .catch(function () {
-          return caches.match('./index.html').then(function (r) { return r || caches.match('./'); });
-        })
-    );
-    return;
-  }
-
-  // Reste (jsPDF, icônes) : cache d'abord
-  e.respondWith(
-    caches.match(req).then(function (hit) {
-      return hit || fetch(req).then(function (res) {
-        if (res && res.status === 200) {
-          var copy = res.clone();
-          caches.open(CACHE_VERSION).then(function (c) { c.put(req, copy); });
-        }
-        return res;
-      });
-    })
-  );
+  var url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== self.location.origin) return; // envois et adresses : réseau direct
+  e.respondWith(caches.open(CACHE_VERSION).then(function (c) {
+    return c.match(e.request.mode === 'navigate' ? './index.html' : e.request, { ignoreSearch: true });
+  }).then(function (r) { return r || fetch(e.request); }));
 });
